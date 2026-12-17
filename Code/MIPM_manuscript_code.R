@@ -1,444 +1,108 @@
 #Load packages needed
 library(tidyr)
-library(ggplot2)
 library(dplyr)
+library(ggplot2)
 library(cowplot)
-library(reshape)
-library(zoo)
-library(Rmpfr)
-library(gmp)
 
 
-#Source IPM functions R script
+#Source IPM functions R script and salmon specific parameters
+source("Code/Salmonparams.R")
 source("Code/MIPM_functions.R")
 
-#Initial abundance
-initial_abundance<- rep(0, n)
-initial_abundance[1]<-1000 #start with input of eggs and remove burn in after reaching SSD
-
+# Parameter combinations
+at0 <- c(MT_at0, MT_at0 * 0.75, MT_at0 * 0.50)  #25 and 50% reduction from metabolically optimal growth
+z0 <- c(MT_z0, MT_z0 * 1.25) #25% increase from metabolically optimal mortality
 
 #Create parameter data
-at0 = c(MT_at0 * 0.5, MT_at0 * 0.75, MT_at0) #25 and 50% reduction from metabolically optimal
-z0 = c(MT_z0 * 0.75, MT_z0) #25% from metabolically optimal
-Params2test<-crossing(at0, z0)
-Params2test$Growth<- c( "50red", "50red", "25red", "25red", "MTG", "MTG")
-Params2test$Survival<- c("MTS", "LowS", "MTS", "LowS", "MTS", "LowS")
-
+Params2test<-crossing(at0, z0) %>% 
+  mutate(Growth = case_when(at0 == MT_at0 * 0.5 ~ "50pcnt_reduction", at0 == MT_at0 * 0.75 ~ "25pcnt_reduction", at0 == MT_at0 ~ "MT_growth"),
+         Mortality = case_when(z0 == MT_z0 * 1.25 ~ "High_mortality", z0 == MT_z0 ~ "MT_mortality"))
 
 ################################################################################
+#POP GROWTH: FIXED TEMPERATURES
 
-#LAMBDAS FIXED TEMP
-#Temp 0
-LT0<-calc_fxd_temps_lambda(fxd_Temp = 0,  Parameter_data = Params2test)
-#Temp 2.5
-LT2.5<-calc_fxd_temps_lambda(fxd_Temp = 2.5,  Parameter_data = Params2test)
-#Temp 5
-LT5<-calc_fxd_temps_lambda(fxd_Temp = 5,  Parameter_data = Params2test)
-#Temp 7.5
-LT7.5<-calc_fxd_temps_lambda(fxd_Temp = 7.5,  Parameter_data = Params2test)
-#Temp 10
-LT10<-calc_fxd_temps_lambda(fxd_Temp = 10,  Parameter_data = Params2test)
-#Temp 12.5 
-LT12.5<-calc_fxd_temps_lambda(fxd_Temp = 12.5,  Parameter_data = Params2test)
-#Temp 15
-LT15<-calc_fxd_temps_lambda(fxd_Temp = 15,  Parameter_data = Params2test)
-#Temp 17.5
-LT17.5<-calc_fxd_temps_lambda(fxd_Temp = 17.5,  Parameter_data = Params2test)
-#Temp 20
-LT20<-calc_fxd_temps_lambda(fxd_Temp = 20,  Parameter_data = Params2test)
-#Temp 22.5
-LT22.5<-calc_fxd_temps_lambda(fxd_Temp = 22.5,  Parameter_data = Params2test)
-#Temp 25
-LT25<-calc_fxd_temps_lambda(fxd_Temp = 25,  Parameter_data = Params2test)
-#Temp 27.5
-LT27.5<-calc_fxd_temps_lambda(fxd_Temp = 27.5,  Parameter_data = Params2test)
-#Temp 30
-LT30<-calc_fxd_temps_lambda(fxd_Temp = 30,  Parameter_data = Params2test)
+temperature_values <- seq(0, 25, by = 1)
 
+#Run MIPM for each fixed temperature
+fixed_temperature_results <- lapply(
+  temperature_values,
+  function(temp_C) {calc_fxd_temps_lambda(fxd_Temp = temp_C, Parameter_data = Params2test)}
+)
 
-fixd_temps_lambdas<-rbind(LT0, LT2.5, LT5, LT7.5, LT10, 
-                          LT12.5, LT15, LT17.5 ,LT20, LT22.5,
-                          LT25, LT27.5, LT30)
+#combine all temperatures into one data frame
+fixd_temps_lambdas <- do.call(rbind, fixed_temperature_results)
+fixd_temps_lambdas <- as.data.frame(fixd_temps_lambdas)
 
-
+#labels for plotting and groupings
 fixd_temps_lambdas$Temp_model<- "Mean"
-fixd_temps_lambdas$Param_combo <- paste(fixd_temps_lambdas$Growth, fixd_temps_lambdas$Survival, sep="")
+fixd_temps_lambdas$Param_combo <- paste(fixd_temps_lambdas$Growth, fixd_temps_lambdas$Mortality, sep="_")
 
+fixd_temps_lambdas
 
+################################################################################################
+#POP GROWTH: FLUCTUATING TEMPERATURES
+
+#Run MIPM for each seasonal temperatures
+seasonal_temperature_results <- lapply(
+  temperature_values,
+  function(temp_C) {calc_varied_temps_lambda(vary_Temp = temp_C,Parameter_data = Params2test)}
+)
+
+#combine all temperatures into one data frame
+lambdas_fluctuating <- do.call(rbind, seasonal_temperature_results)
+lambdas_fluctuating <- as.data.frame(lambdas_fluctuating)
+
+#labels for plotting and groupings
+lambdas_fluctuating$Temp_model<- "Fluctuating"
+lambdas_fluctuating$Param_combo <- paste(lambdas_fluctuating$Growth, lambdas_fluctuating$Mortality, sep="_")
+
+lambdas_fluctuating
 
 ###########################################################################################
 #MEDIANS FIXED TEMP
-#Temp 0
-PT1<-aug_median_mass_fxdtemp(fxd_Temp = 0, at0 = Params2test$at0[1], z0 = Params2test$z0[1])
-PT2<-aug_median_mass_fxdtemp(fxd_Temp = 0, at0 = Params2test$at0[2], z0 = Params2test$z0[2])
-PT3<-aug_median_mass_fxdtemp(fxd_Temp = 0, at0 = Params2test$at0[3], z0 = Params2test$z0[3])
-PT4<-aug_median_mass_fxdtemp(fxd_Temp = 0, at0 = Params2test$at0[4], z0 = Params2test$z0[4])
-PT5<-aug_median_mass_fxdtemp(fxd_Temp = 0, at0 = Params2test$at0[5], z0 = Params2test$z0[5])
-PT6<-aug_median_mass_fxdtemp(fxd_Temp = 0, at0 = Params2test$at0[6], z0 = Params2test$z0[6])
 
-peak<-c(PT1, PT2, PT3, PT4, PT5, PT6)
-Temp = 0
-PT0<-cbind(Params2test, peak, Temp)
+results <- lapply(temperature_values, function(temp_C) {
+  
+  peak <- sapply(seq_len(nrow(Params2test)), function(i) {
+    aug_median_mass_fxdtemp(
+      fxd_Temp = temp_C,
+      at0 = Params2test$at0[i],
+      z0 = Params2test$z0[i]
+    )
+  })
+  
+  as.data.frame(cbind(Params2test, peak = peak, Temp = temp_C))
+})
 
-#Temp 2.5
-PT1<-aug_median_mass_fxdtemp(fxd_Temp = 2.5, at0 = Params2test$at0[1], z0 = Params2test$z0[1])
-PT2<-aug_median_mass_fxdtemp(fxd_Temp = 2.5, at0 = Params2test$at0[2], z0 = Params2test$z0[2])
-PT3<-aug_median_mass_fxdtemp(fxd_Temp = 2.5, at0 = Params2test$at0[3], z0 = Params2test$z0[3])
-PT4<-aug_median_mass_fxdtemp(fxd_Temp = 2.5, at0 = Params2test$at0[4], z0 = Params2test$z0[4])
-PT5<-aug_median_mass_fxdtemp(fxd_Temp = 2.5, at0 = Params2test$at0[5], z0 = Params2test$z0[5])
-PT6<-aug_median_mass_fxdtemp(fxd_Temp = 2.5, at0 = Params2test$at0[6], z0 = Params2test$z0[6])
-
-peak<-c(PT1, PT2, PT3, PT4, PT5, PT6)
-Temp = 2.5
-PT2.5<-cbind(Params2test, peak, Temp)
-
-#Temp 5
-PT1<-aug_median_mass_fxdtemp(fxd_Temp = 5, at0 = Params2test$at0[1], z0 = Params2test$z0[1])
-PT2<-aug_median_mass_fxdtemp(fxd_Temp = 5, at0 = Params2test$at0[2], z0 = Params2test$z0[2])
-PT3<-aug_median_mass_fxdtemp(fxd_Temp = 5, at0 = Params2test$at0[3], z0 = Params2test$z0[3])
-PT4<-aug_median_mass_fxdtemp(fxd_Temp = 5, at0 = Params2test$at0[4], z0 = Params2test$z0[4])
-PT5<-aug_median_mass_fxdtemp(fxd_Temp = 5, at0 = Params2test$at0[5], z0 = Params2test$z0[5])
-PT6<-aug_median_mass_fxdtemp(fxd_Temp = 5, at0 = Params2test$at0[6], z0 = Params2test$z0[6])
-
-peak<-c(PT1, PT2, PT3, PT4, PT5, PT6)
-Temp = 5
-PT_5<-cbind(Params2test, peak, Temp)
-
-#Temp 7.5
-PT1<-aug_median_mass_fxdtemp(fxd_Temp = 7.5, at0 = Params2test$at0[1], z0 = Params2test$z0[1])
-PT2<-aug_median_mass_fxdtemp(fxd_Temp = 7.5, at0 = Params2test$at0[2], z0 = Params2test$z0[2])
-PT3<-aug_median_mass_fxdtemp(fxd_Temp = 7.5, at0 = Params2test$at0[3], z0 = Params2test$z0[3])
-PT4<-aug_median_mass_fxdtemp(fxd_Temp = 7.5, at0 = Params2test$at0[4], z0 = Params2test$z0[4])
-PT5<-aug_median_mass_fxdtemp(fxd_Temp = 7.5, at0 = Params2test$at0[5], z0 = Params2test$z0[5])
-PT6<-aug_median_mass_fxdtemp(fxd_Temp = 7.5, at0 = Params2test$at0[6], z0 = Params2test$z0[6])
-
-peak<-c(PT1, PT2, PT3, PT4, PT5, PT6)
-Temp = 7.5
-PT7.5<-cbind(Params2test, peak, Temp)
-
-#Temp 10
-PT1<-aug_median_mass_fxdtemp(fxd_Temp = 10, at0 = Params2test$at0[1], z0 = Params2test$z0[1])
-PT2<-aug_median_mass_fxdtemp(fxd_Temp = 10, at0 = Params2test$at0[2], z0 = Params2test$z0[2])
-PT3<-aug_median_mass_fxdtemp(fxd_Temp = 10, at0 = Params2test$at0[3], z0 = Params2test$z0[3])
-PT4<-aug_median_mass_fxdtemp(fxd_Temp = 10, at0 = Params2test$at0[4], z0 = Params2test$z0[4])
-PT5<-aug_median_mass_fxdtemp(fxd_Temp = 10, at0 = Params2test$at0[5], z0 = Params2test$z0[5])
-PT6<-aug_median_mass_fxdtemp(fxd_Temp = 10, at0 = Params2test$at0[6], z0 = Params2test$z0[6])
-
-peak<-c(PT1, PT2, PT3, PT4, PT5, PT6)
-Temp = 10
-PT10<-cbind(Params2test, peak, Temp)
-
-#Temp 12.5
-PT1<-aug_median_mass_fxdtemp(fxd_Temp = 12.5, at0 = Params2test$at0[1], z0 = Params2test$z0[1])
-PT2<-aug_median_mass_fxdtemp(fxd_Temp = 12.5, at0 = Params2test$at0[2], z0 = Params2test$z0[2])
-PT3<-aug_median_mass_fxdtemp(fxd_Temp = 12.5, at0 = Params2test$at0[3], z0 = Params2test$z0[3])
-PT4<-aug_median_mass_fxdtemp(fxd_Temp = 12.5, at0 = Params2test$at0[4], z0 = Params2test$z0[4])
-PT5<-aug_median_mass_fxdtemp(fxd_Temp = 12.5, at0 = Params2test$at0[5], z0 = Params2test$z0[5])
-PT6<-aug_median_mass_fxdtemp(fxd_Temp = 12.5, at0 = Params2test$at0[6], z0 = Params2test$z0[6])
-
-peak<-c(PT1, PT2, PT3, PT4, PT5, PT6)
-Temp = 12.5
-PT12.5<-cbind(Params2test, peak, Temp)
-
-#Temp 15
-PT1<-aug_median_mass_fxdtemp(fxd_Temp = 15, at0 = Params2test$at0[1], z0 = Params2test$z0[1])
-PT2<-aug_median_mass_fxdtemp(fxd_Temp = 15, at0 = Params2test$at0[2], z0 = Params2test$z0[2])
-PT3<-aug_median_mass_fxdtemp(fxd_Temp = 15, at0 = Params2test$at0[3], z0 = Params2test$z0[3])
-PT4<-aug_median_mass_fxdtemp(fxd_Temp = 15, at0 = Params2test$at0[4], z0 = Params2test$z0[4])
-PT5<-aug_median_mass_fxdtemp(fxd_Temp = 15, at0 = Params2test$at0[5], z0 = Params2test$z0[5])
-PT6<-aug_median_mass_fxdtemp(fxd_Temp = 15, at0 = Params2test$at0[6], z0 = Params2test$z0[6])
-
-peak<-c(PT1, PT2, PT3, PT4, PT5, PT6)
-Temp = 15
-PT15<-cbind(Params2test, peak, Temp)
-
-#Temp 17.5
-PT1<-aug_median_mass_fxdtemp(fxd_Temp = 17.5, at0 = Params2test$at0[1], z0 = Params2test$z0[1])
-PT2<-aug_median_mass_fxdtemp(fxd_Temp = 17.5, at0 = Params2test$at0[2], z0 = Params2test$z0[2])
-PT3<-aug_median_mass_fxdtemp(fxd_Temp = 17.5, at0 = Params2test$at0[3], z0 = Params2test$z0[3])
-PT4<-aug_median_mass_fxdtemp(fxd_Temp = 17.5, at0 = Params2test$at0[4], z0 = Params2test$z0[4])
-PT5<-aug_median_mass_fxdtemp(fxd_Temp = 17.5, at0 = Params2test$at0[5], z0 = Params2test$z0[5])
-PT6<-aug_median_mass_fxdtemp(fxd_Temp = 17.5, at0 = Params2test$at0[6], z0 = Params2test$z0[6])
-
-peak<-c(PT1, PT2, PT3, PT4, PT5, PT6)
-Temp = 17.5
-PT17.5<-cbind(Params2test, peak, Temp)
-
-#Temp 20
-PT1<-aug_median_mass_fxdtemp(fxd_Temp = 20, at0 = Params2test$at0[1], z0 = Params2test$z0[1])
-PT2<-aug_median_mass_fxdtemp(fxd_Temp = 20, at0 = Params2test$at0[2], z0 = Params2test$z0[2])
-PT3<-aug_median_mass_fxdtemp(fxd_Temp = 20, at0 = Params2test$at0[3], z0 = Params2test$z0[3])
-PT4<-aug_median_mass_fxdtemp(fxd_Temp = 20, at0 = Params2test$at0[4], z0 = Params2test$z0[4])
-PT5<-aug_median_mass_fxdtemp(fxd_Temp = 20, at0 = Params2test$at0[5], z0 = Params2test$z0[5])
-PT6<-aug_median_mass_fxdtemp(fxd_Temp = 20, at0 = Params2test$at0[6], z0 = Params2test$z0[6])
-
-peak<-c(PT1, PT2, PT3, PT4, PT5, PT6)
-Temp = 20
-PT20<-cbind(Params2test, peak, Temp)
-
-#Temp 22.5
-PT1<-aug_median_mass_fxdtemp(fxd_Temp = 22.5, at0 = Params2test$at0[1], z0 = Params2test$z0[1])
-PT2<-aug_median_mass_fxdtemp(fxd_Temp = 22.5, at0 = Params2test$at0[2], z0 = Params2test$z0[2])
-PT3<-aug_median_mass_fxdtemp(fxd_Temp = 22.5, at0 = Params2test$at0[3], z0 = Params2test$z0[3])
-PT4<-aug_median_mass_fxdtemp(fxd_Temp = 22.5, at0 = Params2test$at0[4], z0 = Params2test$z0[4])
-PT5<-aug_median_mass_fxdtemp(fxd_Temp = 22.5, at0 = Params2test$at0[5], z0 = Params2test$z0[5])
-PT6<-aug_median_mass_fxdtemp(fxd_Temp = 22.5, at0 = Params2test$at0[6], z0 = Params2test$z0[6])
-
-peak<-c(PT1, PT2, PT3, PT4, PT5, PT6)
-Temp = 22.5
-PT22.5<-cbind(Params2test, peak, Temp)
-
-#Temp 25
-PT1<-aug_median_mass_fxdtemp(fxd_Temp = 25, at0 = Params2test$at0[1], z0 = Params2test$z0[1])
-PT2<-aug_median_mass_fxdtemp(fxd_Temp = 25, at0 = Params2test$at0[2], z0 = Params2test$z0[2])
-PT3<-aug_median_mass_fxdtemp(fxd_Temp = 25, at0 = Params2test$at0[3], z0 = Params2test$z0[3])
-PT4<-aug_median_mass_fxdtemp(fxd_Temp = 25, at0 = Params2test$at0[4], z0 = Params2test$z0[4])
-PT5<-aug_median_mass_fxdtemp(fxd_Temp = 25, at0 = Params2test$at0[5], z0 = Params2test$z0[5])
-PT6<-aug_median_mass_fxdtemp(fxd_Temp = 25, at0 = Params2test$at0[6], z0 = Params2test$z0[6])
-
-peak<-c(PT1, PT2, PT3, PT4, PT5, PT6)
-Temp = 25
-PT25<-cbind(Params2test, peak, Temp)
-
-#Temp 27.5
-PT1<-aug_median_mass_fxdtemp(fxd_Temp = 27.5, at0 = Params2test$at0[1], z0 = Params2test$z0[1])
-PT2<-aug_median_mass_fxdtemp(fxd_Temp = 27.5, at0 = Params2test$at0[2], z0 = Params2test$z0[2])
-PT3<-aug_median_mass_fxdtemp(fxd_Temp = 27.5, at0 = Params2test$at0[3], z0 = Params2test$z0[3])
-PT4<-aug_median_mass_fxdtemp(fxd_Temp = 27.5, at0 = Params2test$at0[4], z0 = Params2test$z0[4])
-PT5<-aug_median_mass_fxdtemp(fxd_Temp = 27.5, at0 = Params2test$at0[5], z0 = Params2test$z0[5])
-PT6<-aug_median_mass_fxdtemp(fxd_Temp = 27.5, at0 = Params2test$at0[6], z0 = Params2test$z0[6])
-
-peak<-c(PT1, PT2, PT3, PT4, PT5, PT6)
-Temp = 27.5
-PT27.5<-cbind(Params2test, peak, Temp)
-
-#Temp 30
-PT1<-aug_median_mass_fxdtemp(fxd_Temp = 30, at0 = Params2test$at0[1], z0 = Params2test$z0[1])
-PT2<-aug_median_mass_fxdtemp(fxd_Temp = 30, at0 = Params2test$at0[2], z0 = Params2test$z0[2])
-PT3<-aug_median_mass_fxdtemp(fxd_Temp = 30, at0 = Params2test$at0[3], z0 = Params2test$z0[3])
-PT4<-aug_median_mass_fxdtemp(fxd_Temp = 30, at0 = Params2test$at0[4], z0 = Params2test$z0[4])
-PT5<-aug_median_mass_fxdtemp(fxd_Temp = 30, at0 = Params2test$at0[5], z0 = Params2test$z0[5])
-PT6<-aug_median_mass_fxdtemp(fxd_Temp = 30, at0 = Params2test$at0[6], z0 = Params2test$z0[6])
-
-peak<-c(PT1, PT2, PT3, PT4, PT5, PT6)
-Temp = 30
-PT30<-cbind(Params2test, peak, Temp)
-
-fixd_temps_peaks<-rbind(PT0, PT2.5, PT_5, PT7.5, PT10, PT12.5, PT15, PT17.5, PT20,
-                                     PT22.5, PT25, PT27.5, PT30)
-
-
-fixd_temps_peaks$Param_combo <- paste(fixd_temps_peaks$Growth, fixd_temps_peaks$Survival, sep="")
-
-################################################################################################
-#FLUCTUATING LAMBDAS
-
-#Temp 0
-LFT0<-calc_varied_temps_lambda(vary_Temp = 0,  Parameter_data = Params2test)
-#Temp2.5
-LFT2.5<-calc_varied_temps_lambda(vary_Temp = 2.5,  Parameter_data = Params2test)
-#Temp 5
-LFT5<-calc_varied_temps_lambda(vary_Temp = 5,  Parameter_data = Params2test) #run from here
-#Temp 7.5
-LFT7.5<-calc_varied_temps_lambda(vary_Temp = 7.5,  Parameter_data = Params2test)
-#Temp 10
-LFT10<-calc_varied_temps_lambda(vary_Temp = 10,  Parameter_data = Params2test)
-#Temp 12.5 
-LFT12.5<-calc_varied_temps_lambda(vary_Temp = 12.5,  Parameter_data = Params2test)
-#Temp 15
-LFT15<-calc_varied_temps_lambda(vary_Temp = 15,  Parameter_data = Params2test)
-#Temp 17.5
-LFT17.5<-calc_varied_temps_lambda(vary_Temp = 17.5,  Parameter_data = Params2test)
-#Temp 20
-LFT20<-calc_varied_temps_lambda(vary_Temp = 20,  Parameter_data = Params2test)
-#Temp 22.5
-LFT22.5<-calc_varied_temps_lambda(vary_Temp = 22.5,  Parameter_data = Params2test)
-#Temp 25
-LFT25<-calc_varied_temps_lambda(vary_Temp = 25,  Parameter_data = Params2test)
-#Temp 27.5
-LFT27.5<-calc_varied_temps_lambda(vary_Temp = 27.5,  Parameter_data = Params2test)
-#Temp 30
-LFT30<-calc_varied_temps_lambda(vary_Temp = 30,  Parameter_data = Params2test)
-
-
-lambdas_fluctuating<-rbind(LFT0, LFT2.5, LFT5, LFT7.5, LFT10, 
-                        LFT12.5, LFT15, LFT17.5 ,LFT20, LFT22.5, LFT25,
-                        LFT27.5, LFT30)
-
-lambdas_fluctuating$Temp_model<- "Fluctuating"
-
-lambdas_fluctuating$Param_combo <- paste(lambdas_fluctuating$Growth, lambdas_fluctuating$Survival, sep="_")
-
+fixd_temps_peaks <- do.call(rbind, results)
+fixd_temps_peaks$Param_combo <- paste(fixd_temps_peaks$Growth, fixd_temps_peaks$Mortality, sep = "_")
+fixd_temps_peaks
 
 ########################################################################################
-#Temp 0
-PT1<-aug_median_mass_vary_temp(vary_Temp = 0, at0 = Params2test$at0[1], z0 = Params2test$z0[1])
-PT2<-aug_median_mass_vary_temp(vary_Temp = 0, at0 = Params2test$at0[2], z0 = Params2test$z0[2])
-PT3<-aug_median_mass_vary_temp(vary_Temp = 0, at0 = Params2test$at0[3], z0 = Params2test$z0[3])
-PT4<-aug_median_mass_vary_temp(vary_Temp = 0, at0 = Params2test$at0[4], z0 = Params2test$z0[4])
-PT5<-aug_median_mass_vary_temp(vary_Temp = 0, at0 = Params2test$at0[5], z0 = Params2test$z0[5])
-PT6<-aug_median_mass_vary_temp(vary_Temp = 0, at0 = Params2test$at0[6], z0 = Params2test$z0[6])
+#MEDIANS FLUCTUATING TEMP
 
-peak<-c(PT1, PT2, PT3, PT4, PT5, PT6)
-Temp = 0
-VPT0<-cbind(Params2test, peak, Temp)
+results <- lapply(temperature_values, function(temp_C) {
+  
+  peak <- sapply(seq_len(nrow(Params2test)), function(i) {
+    aug_median_mass_vary_temp(
+      vary_Temp = temp_C,
+      at0 = Params2test$at0[i],
+      z0 = Params2test$z0[i]
+    )
+  })
+  
+  as.data.frame(cbind(Params2test, peak = peak, Temp = temp_C))
+})
 
-#Temp 2.5
-PT1<-aug_median_mass_vary_temp(vary_Temp = 2.5, at0 = Params2test$at0[1], z0 = Params2test$z0[1])
-PT2<-aug_median_mass_vary_temp(vary_Temp = 2.5, at0 = Params2test$at0[2], z0 = Params2test$z0[2])
-PT3<-aug_median_mass_vary_temp(vary_Temp = 2.5, at0 = Params2test$at0[3], z0 = Params2test$z0[3])
-PT4<-aug_median_mass_vary_temp(vary_Temp = 2.5, at0 = Params2test$at0[4], z0 = Params2test$z0[4])
-PT5<-aug_median_mass_vary_temp(vary_Temp = 2.5, at0 = Params2test$at0[5], z0 = Params2test$z0[5])
-PT6<-aug_median_mass_vary_temp(vary_Temp = 2.5, at0 = Params2test$at0[6], z0 = Params2test$z0[6])
-
-peak<-c(PT1, PT2, PT3, PT4, PT5, PT6)
-Temp = 2.5
-VPT2.5<-cbind(Params2test, peak, Temp)
-
-#Temp 5
-PT1<-aug_median_mass_vary_temp(vary_Temp = 5, at0 = Params2test$at0[1], z0 = Params2test$z0[1])
-PT2<-aug_median_mass_vary_temp(vary_Temp = 5, at0 = Params2test$at0[2], z0 = Params2test$z0[2])
-PT3<-aug_median_mass_vary_temp(vary_Temp = 5, at0 = Params2test$at0[3], z0 = Params2test$z0[3])
-PT4<-aug_median_mass_vary_temp(vary_Temp = 5, at0 = Params2test$at0[4], z0 = Params2test$z0[4])
-PT5<-aug_median_mass_vary_temp(vary_Temp = 5, at0 = Params2test$at0[5], z0 = Params2test$z0[5])
-PT6<-aug_median_mass_vary_temp(vary_Temp = 5, at0 = Params2test$at0[6], z0 = Params2test$z0[6])
-
-peak<-c(PT1, PT2, PT3, PT4, PT5, PT6)
-Temp = 5
-VPT5<-cbind(Params2test, peak, Temp)
-
-#Temp 7.5
-PT1<-aug_median_mass_vary_temp(vary_Temp = 7.5, at0 = Params2test$at0[1], z0 = Params2test$z0[1])
-PT2<-aug_median_mass_vary_temp(vary_Temp = 7.5, at0 = Params2test$at0[2], z0 = Params2test$z0[2])
-PT3<-aug_median_mass_vary_temp(vary_Temp = 7.5, at0 = Params2test$at0[3], z0 = Params2test$z0[3])
-PT4<-aug_median_mass_vary_temp(vary_Temp = 7.5, at0 = Params2test$at0[4], z0 = Params2test$z0[4])
-PT5<-aug_median_mass_vary_temp(vary_Temp = 7.5, at0 = Params2test$at0[5], z0 = Params2test$z0[5])
-PT6<-aug_median_mass_vary_temp(vary_Temp = 7.5, at0 = Params2test$at0[6], z0 = Params2test$z0[6])
-
-peak<-c(PT1, PT2, PT3, PT4, PT5, PT6)
-Temp = 7.5
-VPT7.5<-cbind(Params2test, peak, Temp)
-
-#Temp 10
-PT1<-aug_median_mass_vary_temp(vary_Temp = 10, at0 = Params2test$at0[1], z0 = Params2test$z0[1])
-PT2<-aug_median_mass_vary_temp(vary_Temp = 10, at0 = Params2test$at0[2], z0 = Params2test$z0[2])
-PT3<-aug_median_mass_vary_temp(vary_Temp = 10, at0 = Params2test$at0[3], z0 = Params2test$z0[3])
-PT4<-aug_median_mass_vary_temp(vary_Temp = 10, at0 = Params2test$at0[4], z0 = Params2test$z0[4])
-PT5<-aug_median_mass_vary_temp(vary_Temp = 10, at0 = Params2test$at0[5], z0 = Params2test$z0[5])
-PT6<-aug_median_mass_vary_temp(vary_Temp = 10, at0 = Params2test$at0[6], z0 = Params2test$z0[6])
-
-peak<-c(PT1, PT2, PT3, PT4, PT5, PT6)
-Temp = 10
-VPT10<-cbind(Params2test, peak, Temp)
-
-#Temp 12.5
-PT1<-aug_median_mass_vary_temp(vary_Temp = 12.5, at0 = Params2test$at0[1], z0 = Params2test$z0[1])
-PT2<-aug_median_mass_vary_temp(vary_Temp = 12.5, at0 = Params2test$at0[2], z0 = Params2test$z0[2])
-PT3<-aug_median_mass_vary_temp(vary_Temp = 12.5, at0 = Params2test$at0[3], z0 = Params2test$z0[3])
-PT4<-aug_median_mass_vary_temp(vary_Temp = 12.5, at0 = Params2test$at0[4], z0 = Params2test$z0[4])
-PT5<-aug_median_mass_vary_temp(vary_Temp = 12.5, at0 = Params2test$at0[5], z0 = Params2test$z0[5])
-PT6<-aug_median_mass_vary_temp(vary_Temp = 12.5, at0 = Params2test$at0[6], z0 = Params2test$z0[6])
-
-peak<-c(PT1, PT2, PT3, PT4, PT5, PT6)
-Temp = 12.5
-VPT12.5<-cbind(Params2test, peak, Temp)
-
-#Temp 15
-PT1<-aug_median_mass_vary_temp(vary_Temp = 15, at0 = Params2test$at0[1], z0 = Params2test$z0[1])
-PT2<-aug_median_mass_vary_temp(vary_Temp = 15, at0 = Params2test$at0[2], z0 = Params2test$z0[2])
-PT3<-aug_median_mass_vary_temp(vary_Temp = 15, at0 = Params2test$at0[3], z0 = Params2test$z0[3])
-PT4<-aug_median_mass_vary_temp(vary_Temp = 15, at0 = Params2test$at0[4], z0 = Params2test$z0[4])
-PT5<-aug_median_mass_vary_temp(vary_Temp = 15, at0 = Params2test$at0[5], z0 = Params2test$z0[5])
-PT6<-aug_median_mass_vary_temp(vary_Temp = 15, at0 = Params2test$at0[6], z0 = Params2test$z0[6])
-
-peak<-c(PT1, PT2, PT3, PT4, PT5, PT6)
-Temp = 15
-VPT15<-cbind(Params2test, peak, Temp)
-
-#Temp 17.5
-PT1<-aug_median_mass_vary_temp(vary_Temp = 17.5, at0 = Params2test$at0[1], z0 = Params2test$z0[1])
-PT2<-aug_median_mass_vary_temp(vary_Temp = 17.5, at0 = Params2test$at0[2], z0 = Params2test$z0[2])
-PT3<-aug_median_mass_vary_temp(vary_Temp = 17.5, at0 = Params2test$at0[3], z0 = Params2test$z0[3])
-PT4<-aug_median_mass_vary_temp(vary_Temp = 17.5, at0 = Params2test$at0[4], z0 = Params2test$z0[4])
-PT5<-aug_median_mass_vary_temp(vary_Temp = 17.5, at0 = Params2test$at0[5], z0 = Params2test$z0[5])
-PT6<-aug_median_mass_vary_temp(vary_Temp = 17.5, at0 = Params2test$at0[6], z0 = Params2test$z0[6])
-
-peak<-c(PT1, PT2, PT3, PT4, PT5, PT6)
-Temp = 17.5
-VPT17.5<-cbind(Params2test, peak, Temp)
-
-#Temp 20
-PT1<-aug_median_mass_vary_temp(vary_Temp = 20, at0 = Params2test$at0[1], z0 = Params2test$z0[1])
-PT2<-aug_median_mass_vary_temp(vary_Temp = 20, at0 = Params2test$at0[2], z0 = Params2test$z0[2])
-PT3<-aug_median_mass_vary_temp(vary_Temp = 20, at0 = Params2test$at0[3], z0 = Params2test$z0[3])
-PT4<-aug_median_mass_vary_temp(vary_Temp = 20, at0 = Params2test$at0[4], z0 = Params2test$z0[4])
-PT5<-aug_median_mass_vary_temp(vary_Temp = 20, at0 = Params2test$at0[5], z0 = Params2test$z0[5])
-PT6<-aug_median_mass_vary_temp(vary_Temp = 20, at0 = Params2test$at0[6], z0 = Params2test$z0[6])
-
-peak<-c(PT1, PT2, PT3, PT4, PT5, PT6)
-Temp = 20
-VPT20<-cbind(Params2test, peak, Temp)
-
-#Temp 22.5
-PT1<-aug_median_mass_vary_temp(vary_Temp = 22.5, at0 = Params2test$at0[1], z0 = Params2test$z0[1])
-PT2<-aug_median_mass_vary_temp(vary_Temp = 22.5, at0 = Params2test$at0[2], z0 = Params2test$z0[2])
-PT3<-aug_median_mass_vary_temp(vary_Temp = 22.5, at0 = Params2test$at0[3], z0 = Params2test$z0[3])
-PT4<-aug_median_mass_vary_temp(vary_Temp = 22.5, at0 = Params2test$at0[4], z0 = Params2test$z0[4])
-PT5<-aug_median_mass_vary_temp(vary_Temp = 22.5, at0 = Params2test$at0[5], z0 = Params2test$z0[5])
-PT6<-aug_median_mass_vary_temp(vary_Temp = 22.5, at0 = Params2test$at0[6], z0 = Params2test$z0[6])
-
-peak<-c(PT1, PT2, PT3, PT4, PT5, PT6)
-Temp = 22.5
-VPT22.5<-cbind(Params2test, peak, Temp)
-
-#Temp 25
-PT1<-aug_median_mass_vary_temp(vary_Temp = 25, at0 = Params2test$at0[1], z0 = Params2test$z0[1])
-PT2<-aug_median_mass_vary_temp(vary_Temp = 25, at0 = Params2test$at0[2], z0 = Params2test$z0[2])
-PT3<-aug_median_mass_vary_temp(vary_Temp = 25, at0 = Params2test$at0[3], z0 = Params2test$z0[3])
-PT4<-aug_median_mass_vary_temp(vary_Temp = 25, at0 = Params2test$at0[4], z0 = Params2test$z0[4])
-PT5<-aug_median_mass_vary_temp(vary_Temp = 25, at0 = Params2test$at0[5], z0 = Params2test$z0[5])
-PT6<-aug_median_mass_vary_temp(vary_Temp = 25, at0 = Params2test$at0[6], z0 = Params2test$z0[6])
-
-peak<-c(PT1, PT2, PT3, PT4, PT5, PT6)
-Temp = 25
-VPT25<-cbind(Params2test, peak, Temp)
-
-#Temp 27.5
-PT1<-aug_median_mass_vary_temp(vary_Temp = 27.5, at0 = Params2test$at0[1], z0 = Params2test$z0[1])
-PT2<-aug_median_mass_vary_temp(vary_Temp = 27.5, at0 = Params2test$at0[2], z0 = Params2test$z0[2])
-PT3<-aug_median_mass_vary_temp(vary_Temp = 27.5, at0 = Params2test$at0[3], z0 = Params2test$z0[3])
-PT4<-aug_median_mass_vary_temp(vary_Temp = 27.5, at0 = Params2test$at0[4], z0 = Params2test$z0[4])
-PT5<-aug_median_mass_vary_temp(vary_Temp = 27.5, at0 = Params2test$at0[5], z0 = Params2test$z0[5])
-PT6<-aug_median_mass_vary_temp(vary_Temp = 27.5, at0 = Params2test$at0[6], z0 = Params2test$z0[6])
-
-peak<-c(PT1, PT2, PT3, PT4, PT5, PT6)
-Temp = 27.5
-VPT27.5<-cbind(Params2test, peak, Temp)
-
-#Temp 30
-PT1<-aug_median_mass_vary_temp(vary_Temp = 30, at0 = Params2test$at0[1], z0 = Params2test$z0[1])
-PT2<-aug_median_mass_vary_temp(vary_Temp = 30, at0 = Params2test$at0[2], z0 = Params2test$z0[2])
-PT3<-aug_median_mass_vary_temp(vary_Temp = 30, at0 = Params2test$at0[3], z0 = Params2test$z0[3])
-PT4<-aug_median_mass_vary_temp(vary_Temp = 30, at0 = Params2test$at0[4], z0 = Params2test$z0[4])
-PT5<-aug_median_mass_vary_temp(vary_Temp = 30, at0 = Params2test$at0[5], z0 = Params2test$z0[5])
-PT6<-aug_median_mass_vary_temp(vary_Temp = 30, at0 = Params2test$at0[6], z0 = Params2test$z0[6])
-
-peak<-c(PT1, PT2, PT3, PT4, PT5, PT6)
-Temp = 30
-VPT30<-cbind(Params2test, peak, Temp)
-
-
-vary_temps_peaks<-rbind(VPT0, VPT2.5, VPT5, VPT7.5, VPT10, VPT12.5, VPT15, VPT17.5, VPT20,
-                        VPT22.5, VPT25, VPT27.5, VPT30)
-
-
-vary_temps_peaks$Param_combo <- paste(vary_temps_peaks$Growth, vary_temps_peaks$Survival, sep="_")
+vary_temps_peaks <- do.call(rbind, results)
+vary_temps_peaks$Param_combo <- paste(vary_temps_peaks$Growth, vary_temps_peaks$Mortality, sep = "_")
+vary_temps_peaks
 
 ############################################################################################
 #combine into one data frame for plotting
 
 #add column where lambda is greater than 1 (rmax greater than 0)
-fixd_temps_lambdas<-fixd_temps_lambdas[order(fixd_temps_lambdas$Param_combo),]
+fixd_temps_lambdas<-fixd_temps_lambdas[order(fixd_temps_lambdas$Param_combo),] 
 fixd_temps_peaks<-fixd_temps_peaks[order(fixd_temps_peaks$Param_combo),]
 fixd_temps_peaks$lambda_1<- fixd_temps_lambdas$Lambda >= 1
 
@@ -446,7 +110,55 @@ lambdas_fluctuating<-lambdas_fluctuating[order(lambdas_fluctuating$Param_combo),
 vary_temps_peaks<-vary_temps_peaks[order(vary_temps_peaks$Param_combo),]
 vary_temps_peaks$lambda_1<- lambdas_fluctuating$Lambda >= 1
 
-
 #rmax into into one data used for plotting
-data2plot<-rbind(fixd_temps_lambdas, lambdas_fluctuating)
+data2plot <- bind_rows(fixd_temps_lambdas, lambdas_fluctuating)
+
+#############################################################
+
+#PLOTS
+
+#colours for plotting 
+colorBlind8<-c("#E69F00", "#56B4E9", "#009E73", "#F0E442", "#0072B2", "#D55E00", "#CC79A7", "#999999")
+
+data2plot$Resource<- ifelse(data2plot$Growth == "50pcnt_reduction", "50% reduction", 
+                            ifelse(data2plot$Growth == "MT_growth", "Metabolically optimal", "25% reduction"
+                            ))
+data2plot$Resource<- factor(data2plot$Resource, levels = c("Metabolically optimal","25% reduction","50% reduction"))
+data2plot$Temp_model <- factor(data2plot$Temp_model, levels = c("Mean", "Fluctuating"))
+
+ggplot(subset(data2plot, Mortality == "MT_mortality"),  aes(Temp, log(Lambda), group = Param_combo, colour = Resource, linetype = Temp_model))+
+  annotate("rect", fill = "grey", alpha = 0.7, 
+           xmin = 3, xmax = 15,
+           ymin = -Inf, ymax = Inf) +
+  geom_line(stat="smooth", size =1.5, se = F)+
+  theme_cowplot(font_size = 18)+
+  scale_colour_manual(values = colorBlind8)+
+  labs(colour = "Resource level", y = expression(r[max]), x = expression("Temperature (" * degree * "C)"), linetype = "Thermal regime feature")+
+  geom_hline(yintercept=0, linetype = "longdash", colour = "darkgrey")+
+  coord_cartesian(ylim = c(-.5,2.5))
+
+fixd_temps_peaks$Growth<- factor(fixd_temps_peaks$Growth, levels = c("MT_growth","25pcnt_reduction","50pcnt_reduction"))
+ggplot(subset(fixd_temps_peaks, lambda_1 == TRUE & Mortality == "MT_mortality"), aes(Temp, peak, colour = Growth, group = Param_combo))+
+  geom_line(size= 1.5)+
+  theme_cowplot(font_size = 18)+
+  scale_colour_manual(values = colorBlind8)+
+  labs(x = expression("Temperature (" * degree * "C)"), y = "Median mass in August")+
+  geom_line(data =  subset(vary_temps_peaks, lambda_1 == TRUE & Mortality == "MT_mortality"), aes(Temp, peak, colour = Growth, group = Param_combo) ,size = 1.5, linetype = "dashed")
+
+#Supp fig 1
+data2plot$mort<- ifelse(data2plot$Mortality == "High_mortality", "25% increase in mortality",  "Intrinsic mortality")
+data2plot$mort<- factor(data2plot$mort, levels = c("Intrinsic mortality","25% increase in mortality"))
+
+ggplot(data2plot,  aes(Temp, log(Lambda), group = Param_combo, colour = Resource, linetype = Temp_model))+
+  annotate("rect", fill = "grey", alpha = 0.7, 
+           xmin = 3, xmax = 15,
+           ymin = -Inf, ymax = Inf) +
+  geom_line(stat="smooth", size =1.5, se = F)+
+  theme_cowplot(font_size = 18)+
+  scale_colour_manual(values = colorBlind8)+
+  labs(colour = "Resource level", y = expression(r[max]), x = "Temperature", linetype = "Thermal regime feature")+
+  geom_hline(yintercept=0, linetype = "longdash", colour = "darkgrey")+
+  facet_wrap(~mort)+
+  coord_cartesian(ylim = c(-.5,2.5))
+
 
