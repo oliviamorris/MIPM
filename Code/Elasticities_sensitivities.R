@@ -8,8 +8,8 @@ spawningmonth <- 11L
 spawningday <- default_params$spawningday
 
 Params2test_df <- as.data.frame(Params2test)
-MT_params <- subset(Params2test_df, Growth == "MT_growth" & Survival == "MT_survival")
-red50_params <- subset(Params2test_df, Growth == "50pcnt_reduction" & Survival == "MT_survival")
+MT_params <- subset(Params2test_df, Growth == "MT_growth" & Mortality == "MT_mortality")
+red50_params <- subset(Params2test_df, Growth == "50pcnt_reduction" & Mortality == "MT_mortality")
 
 
 #annual-kernel
