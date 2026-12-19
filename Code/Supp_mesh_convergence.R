@@ -90,8 +90,6 @@ h <- h_original
 
 
 
-
-
 #plot
 
 sd_cols <- c(
@@ -191,3 +189,4 @@ text(
   cex = 0.8,
   col = "grey30"
 )
+

@@ -119,8 +119,6 @@ elas_15_MT <- result_15_MT$elasticity
 elas_5_red50 <- result_5_red50$elasticity
 elas_15_red50 <- result_15_red50$elasticity
 
-annual_rmax <- log(annual_lambdas)
-
 sens_5_MT <- result_5_MT$sensitivity
 sens_15_MT <- result_15_MT$sensitivity
 sens_5_red50 <- result_5_red50$sensitivity
@@ -194,3 +192,4 @@ image(y, y, t(sens_15_red50), zlim = sensitivity_zlim, col = grey_palette,
       xlab = "Log mass at time t", ylab = "Log mass at time t + 1 year",
       main = paste0("15 C: 50% reduced growth\nSensitivity; annual rmax = ", round(rmax_15_red50, 3)))
 contour(y, y, t(sens_15_red50), levels = sensitivity_levels, add = TRUE, drawlabels = TRUE, col = "grey15")
+

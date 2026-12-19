@@ -116,8 +116,7 @@ rmax_growth_sd$growth_sd_label <- factor(
 #FIGURE FOR SUPPP
 ggplot(
   rmax_growth_sd,
-  aes(x = Temp, y = rmax, colour = growth_sd_label, linetype = thermal_regime)
-) +
+  aes(x = Temp, y = rmax, colour = growth_sd_label, linetype = thermal_regime)) +
   geom_hline(yintercept = 0, linetype = "dashed", colour = "grey50") +
   geom_line(linewidth = 0.9) +
   scale_colour_manual(values = sd_cols, name = expression(sigma[g])) +
@@ -125,8 +124,6 @@ ggplot(
     values = c("Mean" = "solid", "Fluctuating" = "dashed"),
     name = "Thermal regime"
   ) +
-  scale_x_continuous(limits = range(temps), expand = expansion(mult = c(0.02, 0.02))) +
-  scale_y_continuous(limits = y_limits, expand = expansion(mult = c(0.04, 0.04))) +
   labs(
     x = expression("Temperature (" * degree * "C)"),
     y = expression("Annual " * r[max])

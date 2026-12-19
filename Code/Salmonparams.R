@@ -27,7 +27,7 @@ T_pk = 9.05793 #t peak
 power = 0.25 #quarter power
 E_D = 2.10602 #deactivation energy
 #z0 varied
-MT_z0<-0.009 #Initial parameter estimate for mortality
+MT_z0<-0.009285401 #Initial parameter estimate for mortality
 
 growth_sd_log <- 0.025  #sd of daily growth variation on the natural-log mass scale
 

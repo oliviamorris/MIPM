@@ -139,7 +139,7 @@ for (i in seq_len(nrow(scenario_parameters))) {
 create_P_kernel <- create_P_kernel_original
 create_K_kernel <- create_K_kernel_original
 
-#=Calculate annual rmax using the original functions
+#Calculate annual rmax using the original functions
 results_uncorrected <- data.frame()
 
 for (i in seq_len(nrow(scenario_parameters))) {

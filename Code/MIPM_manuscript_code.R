@@ -126,7 +126,7 @@ data2plot$Resource<- ifelse(data2plot$Growth == "50pcnt_reduction", "50% reducti
 data2plot$Resource<- factor(data2plot$Resource, levels = c("Metabolically optimal","25% reduction","50% reduction"))
 data2plot$Temp_model <- factor(data2plot$Temp_model, levels = c("Mean", "Fluctuating"))
 
-ggplot(subset(data2plot, Mortality == "MT_mortality"),  aes(Temp, log(Lambda), group = Param_combo, colour = Resource, linetype = Temp_model))+
+ggplot(subset(data2plot, Mortality == "MT_mortality"),  aes(Temp, log(Lambda), colour = Resource, linetype = Temp_model))+
   annotate("rect", fill = "grey", alpha = 0.7, 
            xmin = 3, xmax = 15,
            ymin = -Inf, ymax = Inf) +
@@ -149,7 +149,7 @@ ggplot(subset(fixd_temps_peaks, lambda_1 == TRUE & Mortality == "MT_mortality"),
 data2plot$mort<- ifelse(data2plot$Mortality == "High_mortality", "25% increase in mortality",  "Intrinsic mortality")
 data2plot$mort<- factor(data2plot$mort, levels = c("Intrinsic mortality","25% increase in mortality"))
 
-ggplot(data2plot,  aes(Temp, log(Lambda), group = Param_combo, colour = Resource, linetype = Temp_model))+
+ggplot(data2plot,  aes(Temp, log(Lambda), colour = Resource, linetype = Temp_model))+
   annotate("rect", fill = "grey", alpha = 0.7, 
            xmin = 3, xmax = 15,
            ymin = -Inf, ymax = Inf) +
